@@ -36,7 +36,7 @@ html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;tou
  <canvas id="cv" width="620" height="620"></canvas>
  <div class="col">
   <div class="card"><b>🎮 จอย PS4</b>
-   <div class="m" style="margin-top:4px">ต่อบลูทูธก่อน (ค้างปุ่ม Share + PS) แล้วกดปุ่มใดก็ได้บนจอยเพื่อเข้าร่วม → ◀ ▶ เลือกทีม → ✕ ยืนยัน<br>ก้านซ้าย/ลูกศร = ขับ · ✕ หรือ R1 = หยิบ · ○ หรือ L1 = วาง<br>△ = สลับโหมดขับ · □ = เปลี่ยนทีม (ก่อนเริ่ม) · Options = เริ่มแข่ง</div><div id="pads" style="margin-top:6px"></div></div>
+   <div class="m" style="margin-top:4px">ต่อบลูทูธก่อน (ค้างปุ่ม Share + PS) แล้วกดปุ่มใดก็ได้บนจอยเพื่อเข้าร่วม → ◀ ▶ เลือกทีม → ✕ ยืนยัน<br>ก้านซ้าย/ลูกศร = ขับ · ✕ หรือ R1 = หยิบ · ○ หรือ L1 = วาง<br>△ = สลับโหมดขับ · □ = เปลี่ยนทีม (ก่อนเริ่ม) · กด Options = เริ่มแข่ง · ค้าง Options 1 วินาที = ล้างสนาม</div><div id="pads" style="margin-top:6px"></div></div>
   <div class="card" id="pl"></div>
  </div>
 </div>
@@ -195,8 +195,8 @@ function list(){const f=k=>bots.filter(b=>b.team===k).map(b=>b.pid?"🎮 "+name(
  $("pl").innerHTML="<b>ผู้เล่น</b><br>แดง: "+f("r")+"<br>น้ำเงิน: "+f("b")+"<br><small>หุ่นที่ไม่มีคนเล่นจะให้คอมคุม (ปรับได้ด้านซ้าย)</small>";const pd=$("pads");if(pd)pd.innerHTML=padsHtml()}
 function ui(){const a=tally();
  $("tm").textContent=fmt(Math.ceil(left));$("sr").textContent="แดง "+a.o.r;$("sbb").textContent="น้ำเงิน "+a.o.b;
- $("msg").textContent=over||(run?"กำลังแข่ง… ปากคีบอยู่หน้าหุ่น เล็งให้ตรงวงแหวน/เสาแล้วกด หยิบ/วาง":"กด “เริ่มแข่ง” หรือปุ่ม Options บนจอย เมื่อพร้อม")}
-const assign={},pend={},modes={},prev={},TEAMSLOTS={r:[0,1],b:[2,3]},dz=v=>Math.abs(v)<.18?0:v;
+ $("msg").textContent=over||(run?"กำลังแข่ง… ปากคีบอยู่หน้าหุ่น เล็งให้ตรงวงแหวน/เสาแล้วกด หยิบ/วาง":"กด “เริ่มแข่ง” หรือกด Options บนจอย เมื่อพร้อม (ค้าง Options 1 วินาที = ล้างสนาม)")}
+const assign={},pend={},hold={},modes={},prev={},TEAMSLOTS={r:[0,1],b:[2,3]},dz=v=>Math.abs(v)<.18?0:v;
 function pollPads(){const gps=navigator.getGamepads?navigator.getGamepads():[],live={};
  for(const g of gps){if(!g)continue;const id=g.index;live[id]=1;const pr=prev[id]||(prev[id]=[]),bt=i=>!!(g.buttons[i]&&g.buttons[i].pressed),edge=i=>bt(i)&&!pr[i],ax=dz(g.axes[0]||0);
   if(id in pend){const p=pend[id];
@@ -209,9 +209,11 @@ function pollPads(){const gps=navigator.getGamepads?navigator.getGamepads():[],l
    if(edge(3)){modes[id]=modes[id]==="dir"?"tank":"dir";list()}
    if(edge(2)&&!run){b.pid=null;b.k={};pend[id]={t:b.team};delete assign[id];list();g.buttons.forEach((x,i)=>pr[i]=x.pressed);continue}
    b.k={m:modes[id],sx,sy};
-   if(run){if(edge(0)||edge(5))grab(b);if(edge(1)||edge(4))place(b)}
-   if(edge(9)&&!run)$("go").click()}
+   if(run){if(edge(0)||edge(5))grab(b);if(edge(1)||edge(4))place(b)}}
   else if(g.buttons.some(x=>x.pressed)){pend[id]={t:"r"};list()}
+  const hs=hold[id]||(hold[id]={});
+  if(bt(9)){if(hs.t==null){hs.t=performance.now();hs.f=false}else if(!hs.f&&performance.now()-hs.t>1000){hs.f=true;$("rs").click()}}
+  else{if(hs.t!=null&&!hs.f&&!run)$("go").click();hs.t=null}
   g.buttons.forEach((x,i)=>pr[i]=x.pressed)}
  for(const i in assign)if(!live[i]){bots[assign[i]].pid=null;delete assign[i];list()}
  for(const i in pend)if(!live[i]){delete pend[i];list()}}
