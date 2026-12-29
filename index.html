@@ -69,7 +69,9 @@ function grab(b){if(b.hold.length>=2)return;const g=grip(b);let bi=-1,bd=9;
  rings.forEach((r,i)=>{const d=Math.hypot(r.x-g.x,r.y-g.y);if(d<bd){bd=d;bi=i}});if(bi>=0)b.hold.push(rings.splice(bi,1)[0].c)}
 function place(b){if(!b.hold.length)return;const g=grip(b),c=b.hold.pop();let p=null,bd=8;
  poles.forEach(q=>{const d=Math.hypot(q.x-g.x,q.y-g.y);if(d<bd){bd=d;p=q}});
- if(p)p.s.push(c);else rings.push({x:g.x,y:g.y,c})}
+ if(p&&p.s.length<4)p.s.push(c);
+ else if(p){const ax=b.x-p.x,ay=b.y-p.y,d=Math.hypot(ax,ay)||1;rings.push({x:p.x+ax/d*8,y:p.y+ay/d*8,c})} // เสาเต็ม 4 วง: วงที่เกินตกลงพื้นข้างเสา
+ else rings.push({x:g.x,y:g.y,c})}
 function sc(p){const s=p.s.slice(0,4);if(!s.length)return null;
  if(p.k!=="s"){const o=p.k,x=o==="r"?"b":"r";if(s.includes(x)||!s.includes(o))return null;return{t:o,p:5*(s.slice(s.indexOf(o)+1).includes("y")?2:1),v:5}}
  let t=null,m=1;const j=s.lastIndexOf("y");
@@ -151,7 +153,8 @@ function draw(){
  // วงบนพื้น เสา และวงที่ซ้อนบนเสา
  rings.forEach(r=>ring3d(r.x,r.y,0,r.c,true));
  poles.forEach(pole3d);
- poles.forEach(p=>p.s.slice(0,4).forEach((r,i)=>ring3d(p.x,p.y,.3+i*2.2,r)));
+ poles.forEach(p=>{p.s.forEach((r,i)=>{if(i>7)return;c.globalAlpha=i<4?1:.5;ring3d(p.x,p.y,.3+i*2.2,r)});c.globalAlpha=1;
+  if(p.s.length>4){c.font="bold 5px sans-serif";c.textAlign="center";c.lineWidth=1.6;c.strokeStyle="#fff";const t="+"+(p.s.length-4)+" ไม่นับ";c.strokeText(t,p.x,p.y-8);c.fillStyle="#d22";c.fillText(t,p.x,p.y-8)}});
  // ตัวเลขบนเสา
  poles.forEach(p=>{const o=sc(p);
   if(o){const m=o.p/o.v>1,t=String(o.p),x0=p.x-(m?4:0);c.font="bold 7px sans-serif";c.textAlign="center";c.lineWidth=1.6;c.strokeStyle="#fff";c.strokeText(t,x0,p.y+7);c.fillStyle=CL[o.t];c.fillText(t,x0,p.y+7);
