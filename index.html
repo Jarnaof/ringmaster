@@ -168,7 +168,7 @@ function draw(){
  c.strokeStyle="#555";c.lineWidth=.4;[82,96,196,210].forEach(x=>{c.beginPath();c.moveTo(x,135);c.lineTo(x,165);c.stroke()});
  c.fillStyle="rgba(224,58,58,.3)";c.fillRect(120,6,60,34);c.fillStyle="rgba(47,111,224,.3)";c.fillRect(120,260,60,34);
  [[141,141,"#e03a3a"],[159,141,"#2f6fe0"],[159,159,"#e03a3a"],[141,159,"#2f6fe0"]].forEach(a=>{c.fillStyle=a[2];c.beginPath();c.moveTo(150,150);c.arc(150,150,20,Math.atan2(a[1]-150,a[0]-150)-Math.PI/4,Math.atan2(a[1]-150,a[0]-150)+Math.PI/4);c.fill()});
- c.fillStyle="#111";c.font="bold 5px sans-serif";c.fillText("EASYKIDS",150,94);c.fillText("EASYKIDS",150,206);
+ c.fillStyle="#111";c.font="bold 5px sans-serif";c.fillText("RINGMASTER",150,94);c.fillText("RINGMASTER",150,206);
  // เงา
  const FB=[rc(-1.5,-1.5,301.5,0),rc(-1.5,300,301.5,301.5),rc(-1.5,0,0,300),rc(300,0,301.5,300)];
  FB.forEach(w=>shp(w,10));WALLS.forEach(w=>shp(rc(w[0],w[1],w[2],w[3]),10));
