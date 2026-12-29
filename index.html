@@ -46,7 +46,7 @@ const $=id=>document.getElementById(id);
 const CL={r:"#e03a3a",b:"#2f6fe0",y:"#e8c81a"};
 function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 const cl=v=>Math.max(-1,Math.min(1,+v||0));
-let poles,rings,bots,left=300,run=false,pen,over="",P={get:id=>id?{name:"จอย "+(+id.slice(1)+1)}:null};
+let poles,rings,bots,left=300,run=false,cd=0,fx=[],pen,over="",P={get:id=>id?{name:"จอย "+(+id.slice(1)+1)}:null};
 const S=.7,RB=10*S,SP=70,WALLS=[[89,90,91,135],[89,165,91,210],[209,90,211,135],[209,165,211,210],[90,89,210,91],[90,209,210,211]];
 /* ---- สนามตามกติกา: 300x300 ซม. โซนเหลือง 120x120 ประตูกว้าง 30 ซม. สตาร์ท 30x30 ---- */
 function init(){
@@ -59,19 +59,21 @@ function init(){
  const keep={};(bots||[]).forEach(b=>keep[b.team+b.slot]=b);
  bots=[];[["r",12,142,0],["r",12,158,0],["b",288,142,Math.PI],["b",288,158,Math.PI]].forEach((a,i)=>{const o=keep[a[0]+(i%2)];
   bots.push({team:a[0],slot:i%2,x:a[1],y:a[2],a:a[3],hold:[],pid:o?o.pid:null,pg:0,pp:0,k:{},ai:{}})});
- left=300;run=false;pen={r:0,b:0};over=""}
+ left=300;run=false;cd=0;fx=[];pen={r:0,b:0};over=""}
 const circ=b=>[-2.5*S,0,2.5*S].map(o=>({x:b.x+Math.cos(b.a)*o,y:b.y+Math.sin(b.a)*o}));
 const grip=b=>({x:b.x+Math.cos(b.a)*17,y:b.y+Math.sin(b.a)*17});
 function drive(b,k,dt){const sx=cl(k.sx),sy=cl(k.sy),mag=Math.min(1,Math.hypot(sx,sy));let f=0,t=0;
  if(mag>=.15){if(k.m==="tank"){f=-sy;t=sx}else{let d=Math.atan2(sy,sx)-b.a;d=Math.atan2(Math.sin(d),Math.cos(d));t=cl(d*3);f=Math.abs(d)<1.2?mag:0}}
- b.a+=t*3.4*dt;b.x+=Math.cos(b.a)*f*SP*dt;b.y+=Math.sin(b.a)*f*SP*dt}
+ b.vf=(b.vf||0)+(f*SP-(b.vf||0))*Math.min(1,dt*9);b.vt=(b.vt||0)+(t*3.4-(b.vt||0))*Math.min(1,dt*13);
+ b.a+=b.vt*dt;b.x+=Math.cos(b.a)*b.vf*dt;b.y+=Math.sin(b.a)*b.vf*dt;b.dist=(b.dist||0)+b.vf*dt}
 function grab(b){if(b.hold.length>=2)return;const g=grip(b);let bi=-1,bd=9;
- rings.forEach((r,i)=>{const d=Math.hypot(r.x-g.x,r.y-g.y);if(d<bd){bd=d;bi=i}});if(bi>=0)b.hold.push(rings.splice(bi,1)[0].c)}
+ rings.forEach((r,i)=>{const d=Math.hypot(r.x-g.x,r.y-g.y);if(d<bd){bd=d;bi=i}});if(bi>=0){const r=rings.splice(bi,1)[0];b.hold.push(r.c);addFx({type:"spark",x:g.x,y:g.y,col:r.c,d:.35})}}
 function place(b){if(!b.hold.length)return;const g=grip(b),c=b.hold.pop();let p=null,bd=8;
  poles.forEach(q=>{const d=Math.hypot(q.x-g.x,q.y-g.y);if(d<bd){bd=d;p=q}});
- if(p&&p.s.length<4)p.s.push(c);
- else if(p){const ax=b.x-p.x,ay=b.y-p.y,d=Math.hypot(ax,ay)||1;rings.push({x:p.x+ax/d*8,y:p.y+ay/d*8,c})} // เสาเต็ม 4 วง: วงที่เกินตกลงพื้นข้างเสา
- else rings.push({x:g.x,y:g.y,c})}
+ if(p&&p.s.length<4){p.s.push(c);p.drop={i:p.s.length-1,t:0};addFx({type:"spark",x:p.x,y:p.y,col:c,d:.35})}
+ else if(p){const ax=b.x-p.x,ay=b.y-p.y,d=Math.hypot(ax,ay)||1;rings.push({x:p.x+ax/d*8,y:p.y+ay/d*8,c});addFx({type:"spark",x:p.x,y:p.y,col:c,d:.3})} // เสาเต็ม 4 วง: วงที่เกินตกลงพื้นข้างเสา
+ else{rings.push({x:g.x,y:g.y,c});addFx({type:"spark",x:g.x,y:g.y,col:c,d:.3})}}
+function addFx(o){fx.push(Object.assign({t:0},o))}
 function sc(p){const s=p.s.slice(0,4);if(!s.length)return null;
  if(p.k!=="s"){const o=p.k,x=o==="r"?"b":"r";if(s.includes(x)||!s.includes(o))return null;return{t:o,p:5*(s.slice(s.indexOf(o)+1).includes("y")?2:1),v:5}}
  let t=null,m=1;const j=s.lastIndexOf("y");
@@ -83,13 +85,18 @@ function tally(){const o={r:pen.r,b:pen.b},cnt={r:{},b:{}},own=poles.map(sc);
  own.forEach(a=>{if(a){o[a.t]+=a.p;cnt[a.t][a.v]=(cnt[a.t][a.v]||0)+1}});
  let eg=null;["r","b"].forEach(t=>{if(LINES.some(l=>l.every(i=>own[i]&&own[i].t===t)))eg=eg||t});
  return{o,cnt,eg}}
-function finish(){run=false;const a=tally();if(a.eg){over=(a.eg=="r"?"แดง":"น้ำเงิน")+" ชนะแบบ END GAME!";return}
+function finish(){cd=0;run=false;const a=tally();if(a.eg){over=(a.eg=="r"?"แดง":"น้ำเงิน")+" ชนะแบบ END GAME!";return}
  if(a.o.r!==a.o.b){over=(a.o.r>a.o.b?"แดง":"น้ำเงิน")+" ชนะด้วยคะแนนสูงกว่า "+Math.max(a.o.r,a.o.b)+" ต่อ "+Math.min(a.o.r,a.o.b);return}
  for(const v of [5,3,2,1]){const x=a.cnt.r[v]||0,y=a.cnt.b[v]||0;if(x!==y){over="เสมอคะแนน – ตัดสินด้วยจำนวนเสา "+v+" คะแนน: "+(x>y?"แดง":"น้ำเงิน")+" ชนะ";return}}
  over="เสมอทุกด้าน – ต้อง Rematch"}
 
 function step(dt){
- bots.forEach(b=>{if(run)drive(b,b.k,dt)});
+ bots.forEach(b=>{if(run)drive(b,b.k,dt);else{b.vf=0;b.vt=0}
+  b.claw=(b.claw||5)+((b.hold.length?3.3:5)-(b.claw||5))*Math.min(1,dt*14);
+  if(run&&Math.abs(b.vf||0)>22){b.dt=(b.dt||0)-dt;if(b.dt<=0){b.dt=.045;const q=lw(b,-8,(Math.random()-.5)*9);addFx({type:"dust",x:q[0],y:q[1],d:.55,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6})}}});
+ poles.forEach(p=>{if(p.drop){p.drop.t+=dt;if(p.drop.t>.22)p.drop=null}
+  const o=sc(p),pts=o?o.p:0,tm=o?o.t:null;if(p.lp!==undefined&&(pts!==p.lp||tm!==p.lt)&&o&&(pts>p.lp||tm!==p.lt))addFx({type:"pop",x:p.x,y:p.y,col:o.t,txt:"+"+(tm===p.lt?pts-p.lp:pts),d:1.1});p.lp=pts;p.lt=tm});
+ fx.forEach(f=>f.t+=dt);fx=fx.filter(f=>f.t<f.d);
  for(let it=0;it<3;it++){
   bots.forEach(b=>{for(const o of circ(b)){
    WALLS.forEach(w=>{const cx=Math.max(w[0],Math.min(o.x,w[2])),cy=Math.max(w[1],Math.min(o.y,w[3])),d=Math.hypot(o.x-cx,o.y-cy);if(d<RB&&d>0){b.x+=(o.x-cx)/d*(RB-d);b.y+=(o.y-cy)/d*(RB-d)}});
@@ -105,10 +112,10 @@ const pj=(x,y,h)=>{const k=1+h/HH;return[150+(x-150)*k,150+(y-150)*k]};
 const lw=(b,fx,fy)=>[b.x+Math.cos(b.a)*fx-Math.sin(b.a)*fy,b.y+Math.sin(b.a)*fx+Math.cos(b.a)*fy];
 const rc=(x1,y1,x2,y2)=>[[x1,y1],[x2,y1],[x2,y2],[x1,y2]];
 function poly(pts,fill){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill()}
-function extrude(cor,h,top,base){const n=cor.length,cx=cor.reduce((a,p)=>a+p[0],0)/n,cy=cor.reduce((a,p)=>a+p[1],0)/n;
+function extrude(cor,h,top,base,h0){h0=h0||0;const n=cor.length,cx=cor.reduce((a,p)=>a+p[0],0)/n,cy=cor.reduce((a,p)=>a+p[1],0)/n;
  for(let i=0;i<n;i++){const a=cor[i],b=cor[(i+1)%n],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;let nx=(b[1]-a[1])/l,ny=-(b[0]-a[0])/l;
   if((mx-cx)*nx+(my-cy)*ny<0){nx=-nx;ny=-ny}if((150-mx)*nx+(150-my)*ny<=0)continue;
-  const f=.7+.3*(nx*LGT[0]+ny*LGT[1]),p0=pj(a[0],a[1],0),p1=pj(b[0],b[1],0),p2=pj(b[0],b[1],h),p3=pj(a[0],a[1],h);
+  const f=.7+.3*(nx*LGT[0]+ny*LGT[1]),p0=pj(a[0],a[1],h0),p1=pj(b[0],b[1],h0),p2=pj(b[0],b[1],h),p3=pj(a[0],a[1],h);
   poly([p0,p1,p2,p3],"rgb("+(base[0]*f|0)+","+(base[1]*f|0)+","+(base[2]*f|0)+")")}
  poly(cor.map(p=>pj(p[0],p[1],h)),top)}
 const shp=(cor,h)=>poly(cor.map(p=>[p[0]+h*.33,p[1]+h*.45]),SH);
@@ -121,18 +128,33 @@ function pole3d(p){const k=RC[p.k],q=pj(p.x,p.y,0),t=pj(p.x,p.y,8);
  c.strokeStyle=k[1];c.lineWidth=2.5;c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(t[0],t[1]);c.stroke();
  c.beginPath();c.arc(t[0],t[1],1.25,0,7);c.fillStyle=k[2];c.fill()}
 const botBody=b=>[[-8.75,-4.9],[8.75,-4.9],[8.75,4.9],[-8.75,4.9]].map(a=>lw(b,a[0],a[1]));
-function drawBot(b){
- [-5.8,5.8].forEach(y=>extrude([[-6.3,y-1.2],[6.3,y-1.2],[6.3,y+1.2],[-6.3,y+1.2]].map(a=>lw(b,a[0],a[1])),4,"#2e2e30",[40,40,44]));
- const tc=RC[b.team];extrude(botBody(b),8,tc[1],BR[b.team]);
- poly([lw(b,7.3,-3.5),lw(b,8.75,-3.5),lw(b,8.75,3.5),lw(b,7.3,3.5)].map(p=>pj(p[0],p[1],8)),"#ffd23f");
- const d=lw(b,-2.5,0),dp=pj(d[0],d[1],8);c.beginPath();c.arc(dp[0],dp[1],2.3,0,7);c.fillStyle="#fff";c.fill();c.strokeStyle="rgba(0,0,0,.35)";c.lineWidth=.5;c.stroke();
- const m=lw(b,1,0),m0=pj(m[0],m[1],8),m1=pj(m[0],m[1],14),g=lw(b,15,0),g1=pj(g[0],g[1],9.5);
- c.lineCap="round";c.strokeStyle="#333";c.lineWidth=1.8;c.beginPath();c.moveTo(m0[0],m0[1]);c.lineTo(m1[0],m1[1]);c.stroke();
- c.strokeStyle="#1c1c1e";c.lineWidth=1.6;c.beginPath();c.moveTo(m1[0],m1[1]);c.lineTo(g1[0],g1[1]);c.stroke();
- c.lineWidth=1.2;[-1,1].forEach(s=>{const a=pj(...lw(b,15,4*s),9.5),z=pj(...lw(b,19.5,4*s),9.5);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(z[0],z[1]);c.stroke()});
- const e1=pj(...lw(b,15,-4),9.5),e2=pj(...lw(b,15,4),9.5);c.beginPath();c.moveTo(e1[0],e1[1]);c.lineTo(e2[0],e2[1]);c.stroke();c.lineCap="butt";
- const hp=lw(b,17,0);b.hold.forEach((h,i)=>ring3d(hp[0],hp[1],7+i*2.2,h));
- const L=pj(b.x,b.y,14),p=b.pid&&P.get(b.pid);c.fillStyle="#fff";c.font="bold 5px sans-serif";c.textAlign="center";c.fillText(p?p.name:"",L[0],L[1]-19);
+const L3=(b,x,y,h)=>{const q=lw(b,x,y);return pj(q[0],q[1],h)};
+const boxL=(b,x1,y1,x2,y2,h0,h1,top,base)=>extrude([[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(a=>lw(b,a[0],a[1])),h1,top,base,h0);
+const topR=(b,x1,y1,x2,y2,h,fill)=>poly([[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(a=>L3(b,a[0],a[1],h)),fill);
+function seg(a,z,col,w){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(z[0],z[1]);c.stroke()}
+function dot(p,r,fill,stroke){c.beginPath();c.arc(p[0],p[1],r,0,7);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=.4;c.stroke()}}
+function drawBot(b){const tc=RC[b.team],br=BR[b.team],now=performance.now()/1000;
+ const q0=pj(b.x,b.y,0),gl=c.createRadialGradient(q0[0],q0[1],2,q0[0],q0[1],17);gl.addColorStop(0,"rgba("+br+","+(.3+.08*Math.sin(now*4+b.slot*2))+")");gl.addColorStop(1,"rgba("+br+",0)");
+ c.fillStyle=gl;c.beginPath();c.arc(q0[0],q0[1],17,0,7);c.fill();
+ [[-5.2,-5.9],[5.2,-5.9],[-5.2,5.9],[5.2,5.9]].forEach(w=>{const ph=(b.dist||0)+(w[1]<0?-1:1)*b.a*5.9;
+  boxL(b,w[0]-2.8,w[1]-1.3,w[0]+2.8,w[1]+1.3,0,4.4,"#2a2a2e",[34,34,38]);
+  for(let i=-3;i<=3;i++){const u=((ph+i*1.1)%5.6+5.6)%5.6-2.8;seg(L3(b,w[0]+u-.45,w[1]-1.15,4.4),L3(b,w[0]+u+.45,w[1]+1.15,4.4),"#74747c",.5)}
+  dot(L3(b,w[0],w[1],4.5),.7,"#b8b8c0")});
+ boxL(b,-8.75,-4.9,8.75,4.9,2.2,5,"#232328",[28,28,32]);
+ boxL(b,-7.6,-4.1,7.6,4.1,5,7,"#2d2d33",[38,38,44]);
+ topR(b,-7.6,-4.1,0,0,7,"rgba(255,255,255,.07)");
+ boxL(b,-7.2,-3.4,-2.6,3.4,7,9,"#1b1b20",[24,24,28]);topR(b,-6.8,-1,-3,1,9,"#e08a1e");
+ boxL(b,-2.2,-3.6,3.2,3.6,7,7.6,"#1f8a52",[18,100,60]);
+ [[-1.6,-2.6],[.2,-2.8],[1.8,-2.2],[2.2,1.6],[.4,2.6],[-1.4,1.9]].forEach((d,i)=>topR(b,d[0],d[1],d[0]+.9,d[1]+.7,7.6,i%2?"#d4af37":"#222"));
+ topR(b,-.6,-.9,1.4,1,7.6,"#111");
+ boxL(b,3.8,-3.8,7.6,3.8,7,7.9,tc[1],br);topR(b,4.6,-3.1,6.8,3.1,7.9,tc[2]);
+ [-2.6,2.6].forEach(s=>{const e=L3(b,8.4,s,4.2);dot(e,1.7,"#c5c9d1","#555");dot(e,.8,"#1a1a1e")});
+ const sh=L3(b,1.2,0,7.6),el=L3(b,4.8,0,16),wr=L3(b,12.5,0,12.5),gp=L3(b,16,0,9.5);c.lineCap="round";
+ dot(sh,2.4,"#35353b","#111");seg(sh,el,"#111114",2.4);seg(sh,el,"#3a3a42",1.1);seg(el,wr,"#111114",2.2);seg(el,wr,"#3a3a42",1);seg(wr,gp,"#111114",1.8);
+ dot(sh,1.4,"#8a8a94","#222");dot(el,1.7,"#8a8a94","#222");dot(el,.6,"#d8d8e0");dot(wr,1.4,"#8a8a94","#222");
+ const o=b.claw||5;[-1,1].forEach(s=>{seg(L3(b,15,s*o,9.5),L3(b,20.2,s*o*.8,9.5),"#16161a",1.5)});seg(L3(b,15,-o,9.5),L3(b,15,o,9.5),"#16161a",1.6);c.lineCap="butt";
+ const hp=lw(b,17.5,0);b.hold.forEach((h,i)=>ring3d(hp[0],hp[1],7+i*2.2,h));
+ const L=pj(b.x,b.y,18),p=b.pid&&P.get(b.pid);c.fillStyle="#fff";c.font="bold 5px sans-serif";c.textAlign="center";c.fillText(p?p.name:"",L[0],L[1]-19);
  const n=b.hold.length;c.fillStyle=n>=2?"#d33":"rgba(0,0,0,.7)";c.fillRect(L[0]-9,L[1]-15,18,8);c.fillStyle=n>=2?"#fff":"#ffd23f";c.font="bold 6px sans-serif";c.fillText("วง "+n+"/2",L[0],L[1]-11)}
 function draw(){
  c.setTransform(2,0,0,2,10,10);c.fillStyle="#3a3f4a";c.fillRect(-5,-5,310,310);
@@ -153,7 +175,7 @@ function draw(){
  // วงบนพื้น เสา และวงที่ซ้อนบนเสา
  rings.forEach(r=>ring3d(r.x,r.y,0,r.c,true));
  poles.forEach(pole3d);
- poles.forEach(p=>{p.s.forEach((r,i)=>{if(i>7)return;c.globalAlpha=i<4?1:.5;ring3d(p.x,p.y,.3+i*2.2,r)});c.globalAlpha=1;
+ poles.forEach(p=>{p.s.forEach((r,i)=>{if(i>7)return;c.globalAlpha=i<4?1:.5;ring3d(p.x,p.y,.3+i*2.2+(p.drop&&p.drop.i===i?Math.max(0,1-p.drop.t/.2)*9:0),r)});c.globalAlpha=1;
   if(p.s.length>4){c.font="bold 5px sans-serif";c.textAlign="center";c.lineWidth=1.6;c.strokeStyle="#fff";const t="+"+(p.s.length-4)+" ไม่นับ";c.strokeText(t,p.x,p.y-8);c.fillStyle="#d22";c.fillText(t,p.x,p.y-8)}});
  // ตัวเลขบนเสา
  poles.forEach(p=>{const o=sc(p);
@@ -165,6 +187,12 @@ function draw(){
  bots.forEach(drawBot);
  [[90,135,165],[210,135,165]].forEach(g=>{[g[1],g[2]].forEach(y=>{shp(rc(g[0]-.8,y-.8,g[0]+.8,y+.8),30);extrude(rc(g[0]-.8,y-.8,g[0]+.8,y+.8),30,"#fff",[235,235,240])});
   const a=pj(g[0],g[1],30),z=pj(g[0],g[2],30);c.strokeStyle="rgba(0,0,0,.35)";c.lineWidth=2.4;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(z[0],z[1]);c.stroke();c.strokeStyle="#fff";c.lineWidth=1.6;c.stroke()});
+ fx.forEach(f=>{const k=f.t/f.d,a=1-k;
+  if(f.type==="dust"){const q=pj(f.x+(f.vx||0)*f.t,f.y+(f.vy||0)*f.t,2);c.beginPath();c.arc(q[0],q[1],1+k*3.5,0,7);c.fillStyle="rgba(235,230,220,"+.4*a+")";c.fill()}
+  else if(f.type==="spark"){const q=pj(f.x,f.y,6);c.globalAlpha=a;c.beginPath();c.arc(q[0],q[1],2+k*9,0,7);c.strokeStyle=CL[f.col];c.lineWidth=1.2;c.stroke();for(let i=0;i<6;i++){const an=i*1.05+f.x;c.beginPath();c.arc(q[0]+Math.cos(an)*k*10,q[1]+Math.sin(an)*k*10,.9*a+.2,0,7);c.fillStyle="#fff";c.fill()}c.globalAlpha=1}
+  else if(f.type==="pop"){const q=pj(f.x,f.y,8);c.globalAlpha=a;c.beginPath();c.arc(q[0],q[1],3+k*14,0,7);c.strokeStyle=CL[f.col];c.lineWidth=1.6;c.stroke();c.font="bold 9px sans-serif";c.textAlign="center";c.lineWidth=2;c.strokeStyle="#fff";c.strokeText(f.txt,q[0],q[1]-6-k*14);c.fillStyle=CL[f.col];c.fillText(f.txt,q[0],q[1]-6-k*14);c.globalAlpha=1}
+  else if(f.type==="go"){c.globalAlpha=a;c.font="bold "+(40+k*30)+"px sans-serif";c.textAlign="center";c.lineWidth=4;c.strokeStyle="rgba(0,0,0,.5)";c.strokeText("GO!",150,150);c.fillStyle="#7dff9a";c.fillText("GO!",150,150);c.globalAlpha=1}});
+ if(cd>0){const n=Math.ceil(cd),k=cd-(n-1);c.globalAlpha=Math.min(1,k*1.6+.2);c.font="bold "+(60+(1-k)*30)+"px sans-serif";c.textAlign="center";c.lineWidth=5;c.strokeStyle="rgba(0,0,0,.5)";c.strokeText(String(n),150,150);c.fillStyle="#fff";c.fillText(String(n),150,150);c.globalAlpha=1}
  if(over){c.fillStyle="rgba(0,0,0,.65)";c.fillRect(0,120,300,60);c.fillStyle="#fff";c.font="bold 10px sans-serif";c.textAlign="center";c.fillText(over,150,150)}}
 
 /* ---- คอมเล่น (AI): วางแผนเส้นทางหลบเสา/กำแพง/หุ่นอื่นด้วย Dijkstra ---- */
@@ -238,7 +266,7 @@ function summaryHtml(){const a=tally(),own=poles.map(sc);let h="<b>🧮 สร�
  return h+"</div><div style='margin-top:6px'><b>"+over+"</b></div>"}
 function ui(){const a=tally();const sm=$("sum"),sh=over?summaryHtml():"";if(sh!==ui.h){ui.h=sh;sm.style.display=sh?"":"none";sm.innerHTML=sh}
  $("tm").textContent=fmt(Math.ceil(left));$("sr").textContent="แดง "+a.o.r;$("sbb").textContent="น้ำเงิน "+a.o.b;
- $("msg").textContent=over||(run?"กำลังแข่ง… ปากคีบอยู่หน้าหุ่น เล็งให้ตรงวงแหวน/เสาแล้วกด หยิบ/วาง":"กด “เริ่มแข่ง” หรือกด Options บนจอย เมื่อพร้อม (ค้าง Options 1 วินาที = นับคะแนนทันที)")}
+ $("msg").textContent=over||(cd>0?"เตรียมพร้อม…":run?"กำลังแข่ง… ปากคีบอยู่หน้าหุ่น เล็งให้ตรงวงแหวน/เสาแล้วกด หยิบ/วาง":"กด “เริ่มแข่ง” หรือกด Options บนจอย เมื่อพร้อม (ค้าง Options 1 วินาที = นับคะแนนทันที)")}
 const assign={},pend={},hold={},modes={},prev={},TEAMSLOTS={r:[0,1],b:[2,3]},dz=v=>Math.abs(v)<.18?0:v;
 function pollPads(){const gps=navigator.getGamepads?navigator.getGamepads():[],live={};
  for(const g of gps){if(!g)continue;const id=g.index;live[id]=1;const pr=prev[id]||(prev[id]=[]),bt=i=>!!(g.buttons[i]&&g.buttons[i].pressed),edge=i=>bt(i)&&!pr[i],ax=dz(g.axes[0]||0);
@@ -256,7 +284,7 @@ function pollPads(){const gps=navigator.getGamepads?navigator.getGamepads():[],l
   else if(g.buttons.some(x=>x.pressed)){pend[id]={t:"r"};list()}
   const hs=hold[id]||(hold[id]={});
   if(bt(9)){if(hs.t==null){hs.t=performance.now();hs.f=false}else if(!hs.f&&performance.now()-hs.t>1000){hs.f=true;if(!over)finish()}}
-  else{if(hs.t!=null&&!hs.f&&!run)$("go").click();hs.t=null}
+  else{if(hs.t!=null&&!hs.f&&!run&&!cd)$("go").click();hs.t=null}
   g.buttons.forEach((x,i)=>pr[i]=x.pressed)}
  for(const i in assign)if(!live[i]){bots[assign[i]].pid=null;delete assign[i];list()}
  for(const i in pend)if(!live[i]){delete pend[i];list()}}
@@ -265,7 +293,7 @@ function padsHtml(){const T=t=>t==="r"?"🔴 แดง":"🔵 น้ำเงิ
  for(const i in assign)h+="จอย "+(+i+1)+" → "+T(bots[assign[i]].team)+" · "+(modes[i]==="dir"?"ตามทิศก้าน":"แบบหุ่นจริง")+"<br>";
  return h||"<small>ยังไม่พบจอย (กดปุ่มบนจอยหนึ่งครั้ง)</small>"}
 init();list();ui();
-$("go").onclick=()=>{init();run=true;list();ui()};$("rs").onclick=()=>{init();list();ui()};
+$("go").onclick=()=>{init();cd=3;list();ui()};$("rs").onclick=()=>{init();list();ui()};
 $("aim").onchange=()=>{aiMode=$("aim").value;list()};$("ail").onchange=()=>aiLvl=+$("ail").value;
 $("ct").onclick=()=>{if(!over){finish();ui()}};
 $("pr").onclick=()=>pen.r-=10;$("pb").onclick=()=>pen.b-=10;
@@ -273,7 +301,7 @@ const K={};onkeydown=e=>{K[e.key.toLowerCase()]=1;if(!run)return;
  if(e.key==="f")grab(bots[0]);if(e.key==="g")place(bots[0]);if(e.key==="k")grab(bots[2]);if(e.key==="l")place(bots[2]);if(e.key.startsWith("Arrow"))e.preventDefault()};
 onkeyup=e=>{K[e.key.toLowerCase()]=0};
 let t0=performance.now(),lp=0;
-(function loop(t){const dt=Math.min(.05,(t-t0)/1000);t0=t;pollPads();
+(function loop(t){const dt=Math.min(.05,(t-t0)/1000);t0=t;if(cd>0){cd-=dt;if(cd<=0){cd=0;run=true;addFx({type:"go",d:.9})}}pollPads();
  const kR={m:"tank",sx:(K.d?1:0)-(K.a?1:0),sy:(K.s?1:0)-(K.w?1:0)},kB={m:"tank",sx:(K.arrowright?1:0)-(K.arrowleft?1:0),sy:(K.arrowdown?1:0)-(K.arrowup?1:0)};
  bots.forEach((b,i)=>{if(b.pid)return;if(run&&isAI(b))ai(b,dt);else b.k=i===0?kR:i===2?kB:{}});
  step(dt);draw();ui();
